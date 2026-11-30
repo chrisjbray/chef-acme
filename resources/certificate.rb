@@ -32,6 +32,15 @@ property :group,      String, default: 'root'
 property :wwwroot,    String, default: '/var/www'
 
 property :key_size,   Integer, default: node['acme']['key_size'], required: true, equal_to: [2048, 3072, 4096]
+property :key_type,   String, default: 'rsa', equal_to: %w(rsa ec)
+
+def gen_acme_key(key_type, key_size)
+  if key_type == 'ec'
+    OpenSSL::PKey.generate_key('EC', group: 'secp384r1').to_pem
+  else
+    OpenSSL::PKey::RSA.new(key_size).to_pem
+  end
+end
 
 property :dir,        [String, nil], default: nil
 property :contact,    Array, default: []
@@ -57,13 +66,13 @@ action :create do
     owner     new_resource.owner
     group     new_resource.group
     mode      00400
-    content   OpenSSL::PKey::RSA.new(new_resource.key_size).to_pem
+    content   gen_acme_key(new_resource.key_type, new_resource.key_size)
     sensitive true
     action    :nothing
   end.run_action(:create_if_missing)
 
   mycert   = nil
-  mykey    = OpenSSL::PKey::RSA.new ::File.read new_resource.key
+  mykey    = OpenSSL::PKey.read ::File.read new_resource.key
   names    = [new_resource.cn, new_resource.alt_names].flatten.compact
   renew_at = ::Time.now + 60 * 60 * 24 * node['acme']['renew']
 

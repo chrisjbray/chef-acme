@@ -32,6 +32,15 @@ property :owner,      String, default: 'root'
 property :group,      String, default: 'root'
 
 property :key_size,   Integer, default: node['acme']['key_size'], required: true, equal_to: [2048, 3072, 4096]
+property :key_type,   String, default: 'rsa', equal_to: %w(rsa ec)
+
+def gen_acme_key(key_type, key_size)
+  if key_type == 'ec'
+    OpenSSL::PKey.generate_key('EC', group: 'secp384r1').to_pem
+  else
+    OpenSSL::PKey::RSA.new(key_size).to_pem
+  end
+end
 
 action :create do
   file "#{new_resource.cn} SSL selfsigned key" do
@@ -39,7 +48,7 @@ action :create do
     owner     new_resource.owner
     group     new_resource.group
     mode      00400
-    content   OpenSSL::PKey::RSA.new(new_resource.key_size).to_pem
+    content   gen_acme_key(new_resource.key_type, new_resource.key_size)
     sensitive true
     action    :create_if_missing
   end
@@ -49,7 +58,7 @@ action :create do
     owner   new_resource.owner
     group   new_resource.group
     mode    00644
-    content lazy { self_signed_cert(new_resource.cn, new_resource.alt_names, OpenSSL::PKey::RSA.new(::File.read(new_resource.key))).to_pem }
+    content lazy { self_signed_cert(new_resource.cn, new_resource.alt_names, OpenSSL::PKey.read(::File.read(new_resource.key))).to_pem }
     action  :create_if_missing
   end
 
@@ -58,7 +67,7 @@ action :create do
     owner   new_resource.owner
     group   new_resource.group
     mode    00644
-    content lazy { self_signed_cert(new_resource.cn, new_resource.alt_names, OpenSSL::PKey::RSA.new(::File.read(new_resource.key))).to_pem }
+    content lazy { self_signed_cert(new_resource.cn, new_resource.alt_names, OpenSSL::PKey.read(::File.read(new_resource.key))).to_pem }
     not_if  { new_resource.chain.nil? }
     action  :create_if_missing
   end
